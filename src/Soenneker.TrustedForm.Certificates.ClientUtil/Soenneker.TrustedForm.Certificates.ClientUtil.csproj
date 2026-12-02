@@ -47,8 +47,8 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Extensions.Configuration" Version="11.0.920" />
-        <PackageReference Include="Soenneker.Kiota.GenericAuthenticationProvider" Version="11.0.64" />
+        <PackageReference Include="Soenneker.Kiota.GenericAuthenticationProvider" Version="11.0.65" />
         <PackageReference Include="Soenneker.TrustedForm.Certificates.OpenApiClient" Version="11.0.133" />
-        <PackageReference Include="Soenneker.TrustedForm.Client" Version="11.0.484" />
+        <PackageReference Include="Soenneker.TrustedForm.Client" Version="11.0.485" />
     </ItemGroup>
 </Project>
