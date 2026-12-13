@@ -20,21 +20,18 @@ namespace Soenneker.TrustedForm.Certificates.ClientUtil;
 public sealed class TrustedFormCertificatesClientUtil : ITrustedFormCertificatesClientUtil
 {
     private readonly AsyncSingleton<TrustedFormCertificatesOpenApiClient> _client;
-    private readonly ITrustedFormClient _httpClientUtil;
-    private readonly IConfiguration _configuration;
 
     public TrustedFormCertificatesClientUtil(ITrustedFormClient httpClientUtil, IConfiguration configuration)
     {
-        _httpClientUtil = httpClientUtil;
-        _configuration = configuration;
-        _client = new AsyncSingleton<TrustedFormCertificatesOpenApiClient>(CreateClient);
+        _client = new AsyncSingleton<TrustedFormCertificatesOpenApiClient>((httpClientUtil, configuration), CreateClient);
     }
 
-    private async ValueTask<TrustedFormCertificatesOpenApiClient> CreateClient(CancellationToken token)
+    private static async ValueTask<TrustedFormCertificatesOpenApiClient> CreateClient(object state, CancellationToken token)
     {
-        HttpClient httpClient = await _httpClientUtil.Get(token).NoSync();
+        var (httpClientUtil, configuration) = ((ITrustedFormClient, IConfiguration))state;
+        HttpClient httpClient = await httpClientUtil.Get(token).NoSync();
 
-        var apiKey = _configuration.GetStringStrict("ActiveProspect:TrustedForm:ApiKey");
+        var apiKey = configuration.GetStringStrict("ActiveProspect:TrustedForm:ApiKey");
 
         string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"API:{apiKey}"));
         var provider = new GenericAuthenticationProvider(headerValue: $"Basic {credentials}", additionalHeaders: new Dictionary<string, string> { { "Api-Version", "4.0" } });
