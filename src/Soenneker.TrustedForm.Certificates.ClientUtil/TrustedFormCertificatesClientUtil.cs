@@ -21,24 +21,50 @@ public sealed class TrustedFormCertificatesClientUtil : ITrustedFormCertificates
 {
     private readonly AsyncSingleton<TrustedFormCertificatesOpenApiClient> _client;
 
+    private (ITrustedFormClient HttpClient, IConfiguration Configuration) _settings;
+
     public TrustedFormCertificatesClientUtil(ITrustedFormClient httpClientUtil, IConfiguration configuration)
     {
-        _client = new AsyncSingleton<TrustedFormCertificatesOpenApiClient>((httpClientUtil, configuration), CreateClient);
+        _settings = (httpClientUtil, configuration);
+        _client = new AsyncSingleton<TrustedFormCertificatesOpenApiClient>(this,
+            static (state, token) => ((TrustedFormCertificatesClientUtil)state).CreateClient(token));
     }
 
-    private static async ValueTask<TrustedFormCertificatesOpenApiClient> CreateClient(object state, CancellationToken token)
+    private async ValueTask<TrustedFormCertificatesOpenApiClient> CreateClient(CancellationToken token)
     {
-        var (httpClientUtil, configuration) = ((ITrustedFormClient, IConfiguration))state;
-        HttpClient httpClient = await httpClientUtil.Get(token).NoSync();
+        HttpClient httpClient = await _settings.HttpClient.Get(token).NoSync();
 
-        var apiKey = configuration.GetStringStrict("ActiveProspect:TrustedForm:ApiKey");
+        var apiKey = _settings.Configuration.GetStringStrict("ActiveProspect:TrustedForm:ApiKey");
 
-        string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"API:{apiKey}"));
-        var provider = new GenericAuthenticationProvider(headerValue: $"Basic {credentials}", additionalHeaders: new Dictionary<string, string> { { "Api-Version", "4.0" } });
+        var provider = new GenericAuthenticationProvider(headerValue: CreateBasicHeader(apiKey), additionalHeaders: new Dictionary<string, string> { { "Api-Version", "4.0" } });
 
         var requestAdapter = new HttpClientRequestAdapter(provider, httpClient: httpClient);
 
-        return new TrustedFormCertificatesOpenApiClient(requestAdapter);
+        var client = new TrustedFormCertificatesOpenApiClient(requestAdapter);
+        _settings = default;
+        return client;
+    }
+
+    private static string CreateBasicHeader(string apiKey)
+    {
+        const string prefix = "Basic ";
+        int byteCount = checked(Encoding.UTF8.GetByteCount(apiKey) + 4);
+        int length = checked(prefix.Length + (byteCount + 2) / 3 * 4);
+        return string.Create(length, (apiKey, byteCount), static (destination, state) =>
+        {
+            prefix.AsSpan().CopyTo(destination);
+            Span<byte> bytes = state.byteCount <= 256 ? stackalloc byte[state.byteCount] : new byte[state.byteCount];
+            try
+            {
+                "API:"u8.CopyTo(bytes);
+                Encoding.UTF8.GetBytes(state.apiKey, bytes[4..]);
+                Convert.TryToBase64Chars(bytes, destination[prefix.Length..], out _);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+            }
+        });
     }
 
     public ValueTask<TrustedFormCertificatesOpenApiClient> Get(CancellationToken cancellationToken = default)
